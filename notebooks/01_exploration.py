@@ -5,6 +5,124 @@ app = marimo.App(width="medium")
 
 
 @app.cell
+def _(
+    compute_first_click,
+    compute_last_click,
+    compute_linear,
+    compute_time_decay,
+    df_parcours,
+    mo,
+    parcours,
+    pd,
+):
+    # Effet des doublons sur le crédit par canal
+    df_sans_doublons = df_parcours.drop_duplicates(
+        subset=["cookie", "time", "interaction", "conversion", "conversion_value", "channel"]
+    )
+
+    comparaison_doublons = (
+        compute_linear(df_parcours)
+        .merge(compute_linear(df_sans_doublons), on="channel", suffixes=("_avec", "_sans"))
+    )
+    comparaison_doublons["ecart"] = (
+        comparaison_doublons["conversions_sans"] - comparaison_doublons["conversions_avec"]
+    )
+    comparaison_doublons[["channel", "conversions_avec", "conversions_sans", "ecart"]]
+
+    # Contrôle des totaux des quatre modèles
+    resultats = {
+        "first_click": compute_first_click(parcours),
+        "last_click": compute_last_click(parcours),
+        "linear": compute_linear(df_parcours),
+        "time_decay": compute_time_decay(df_parcours),
+    }
+
+    controle = pd.DataFrame(
+        [
+            {
+                "modele": nom,
+                "conversions": credit["conversions"].sum(),
+                "valeur": credit["value"].sum(),
+            }
+            for nom, credit in resultats.items()
+        ]
+    )
+    controle
+
+    # Table longue des crédits par canal et par modèle
+    comparaison = pd.concat(
+        [credit.assign(modele=nom) for nom, credit in resultats.items()],
+        ignore_index=True,
+    )
+    comparaison["part"] = comparaison["conversions"] / 17639
+    comparaison.head()
+
+    # Graphique des parts de crédit par canal et par modèle
+    import matplotlib.pyplot as plt
+    import seaborn as sns
+
+    fig, ax = plt.subplots(figsize=(9, 5))
+    sns.barplot(data=comparaison, x="channel", y="part", hue="modele", ax=ax)
+    ax.set_xlabel("")
+    ax.set_ylabel("Part du crédit total")
+    ax.set_title("Les quatre modèles attribuent des parts très proches")
+    ax.legend(title="Modèle")
+    fig
+
+    # Écart de chaque modèle au last-click, en points de pourcentage
+    reference = comparaison[comparaison["modele"] == "last_click"][["channel", "part"]]
+    ecarts = comparaison.merge(reference, on="channel", suffixes=("", "_ref"))
+    ecarts["ecart_pp"] = (ecarts["part"] - ecarts["part_ref"]) * 100
+    ecarts = ecarts[ecarts["modele"] != "last_click"]
+
+    fig2, ax2 = plt.subplots(figsize=(9, 4))
+    sns.barplot(data=ecarts, x="channel", y="ecart_pp", hue="modele", ax=ax2)
+    ax2.axhline(0, color="black", linewidth=0.8)
+    ax2.set_xlabel("")
+    ax2.set_ylabel("Écart au last-click (points)")
+    ax2.set_title("Le last-click sous-estime Paid Search de 1,2 point au plus")
+    ax2.legend(title="Modèle")
+    fig2
+
+    # Enregistrement des deux figures
+    dossier = mo.notebook_dir() / ".." / "visualizations"
+    fig.savefig(dossier / "credit_by_model.png", dpi=150, bbox_inches="tight")
+    fig2.savefig(dossier / "gap_to_last_click.png", dpi=150, bbox_inches="tight")
+    "Figures enregistrées"
+
+    # Synthèse de la comparaison des modèles
+    mo.md(
+        """
+        ## Comparaison des quatre modèles
+
+        Les quatre modèles attribuent chacun 17 639 conversions et 110 231 de valeur,
+        conformément au fichier. Aucun ne crée ni ne perd de crédit.
+
+        **Le classement des canaux ne change jamais.** Facebook arrive premier dans
+        les quatre modèles, Online Display dernier. Un annonceur qui hiérarchise ses
+        canaux obtient le même ordre, quel que soit le modèle retenu.
+
+        **L'écart maximal atteint 1,2 point de part de crédit**, entre le last-click
+        et le first-click sur Paid Search. Rapporté au budget simulé de 50 000 euros,
+        cet écart représente environ 600 euros de réallocation.
+
+        **L'écart suit une structure cohérente.** Le last-click sous-estime Paid Search
+        et surestime Online Video, et les trois autres modèles corrigent dans le même
+        sens. Le time-decay reste le plus proche du last-click, ce qui découle de sa
+        pondération en faveur des contacts récents.
+
+        Deux caractéristiques du fichier expliquent la faiblesse de ces écarts : 42 %
+        des parcours convertis ne comptent qu'un seul contact, et l'historique se
+        limite à juillet 2018. Des parcours plus longs creuseraient les différences.
+
+        **Effet des doublons** — le retrait des 4 145 impressions en double déplace au
+        plus 2,8 conversions, soit 0,12 % du crédit d'un canal. Les doublons sont
+        conservés dans l'analyse.
+        """
+    )
+
+
+@app.cell
 def _(df_parcours, mo):
     # Crédit par canal selon le modèle linear
     from src.attribution.linear import compute_linear
@@ -51,6 +169,7 @@ def _(df_parcours, mo):
         Des parcours plus longs produiraient des écarts plus marqués.
         """
     )
+    return compute_linear, compute_time_decay
 
 
 @app.cell
@@ -93,6 +212,7 @@ def _(mo, parcours):
         résultat sur cette part du total.
         """
     )
+    return compute_first_click, compute_last_click
 
 
 @app.cell
