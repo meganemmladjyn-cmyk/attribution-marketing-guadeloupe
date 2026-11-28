@@ -5,6 +5,55 @@ app = marimo.App(width="medium")
 
 
 @app.cell
+def _(df_parcours, mo):
+    # Crédit par canal selon le modèle linear
+    from src.attribution.linear import compute_linear
+
+    compute_linear(df_parcours)
+
+    # Crédit par canal selon le modèle time-decay
+    from src.attribution.time_decay import compute_time_decay
+
+    compute_time_decay(df_parcours)
+
+    # Synthèse des modèles multi-touch
+    mo.md(
+        """
+        ## Linear et time-decay
+
+        Deux modèles multi-touch : ils répartissent la conversion entre tous les
+        contacts du parcours, au lieu de l'attribuer à un seul canal. Le linear
+        donne une part égale à chaque contact. Le time-decay pondère par la
+        proximité temporelle, avec une demi-vie de 7 jours : un contact vieux de
+        7 jours pèse la moitié d'un contact survenu au moment de la conversion.
+
+        Cette demi-vie est une hypothèse, pas une valeur observée. Le fichier
+        couvre 31 jours, ce qui borne les valeurs plausibles. Une analyse de
+        sensibilité testera d'autres valeurs.
+
+        Les quatre modèles totalisent bien 17 639 conversions et 110 231 de valeur.
+
+        | Canal | First | Last | Linear | Time-decay | Amplitude |
+        |---|---|---|---|---|---|
+        | Facebook | 5 177 | 5 301 | 5 219 | 5 249 | 124 |
+        | Paid Search | 4 757 | 4 547 | 4 681 | 4 617 | 210 |
+        | Online Video | 3 216 | 3 408 | 3 349 | 3 382 | 192 |
+        | Instagram | 2 329 | 2 244 | 2 265 | 2 260 | 85 |
+        | Online Display | 2 160 | 2 139 | 2 124 | 2 130 | 36 |
+
+        **Lecture business** — l'écart maximal entre modèles atteint 210 conversions
+        sur Paid Search, soit 4,4 % de son crédit. Les autres canaux restent sous 4 %,
+        et le classement ne bouge jamais. Sur ce jeu de données, le modèle retenu ne
+        change donc pas l'arbitrage budgétaire.
+
+        Deux caractéristiques du fichier expliquent ce résultat : 42 % des parcours
+        convertis ne comptent qu'un seul contact, et l'historique se limite à un mois.
+        Des parcours plus longs produiraient des écarts plus marqués.
+        """
+    )
+
+
+@app.cell
 def _(mo, parcours):
     # Contrôle du chargement des modèles
     import sys
@@ -17,6 +66,33 @@ def _(mo, parcours):
 
     # Crédit par canal selon le modèle last-click
     compute_last_click(parcours)
+
+    # Synthèse des modèles single-touch
+    mo.md(
+        """
+        ## First-click et last-click
+
+        Deux modèles single-touch : ils attribuent la conversion entière à un seul
+        canal. Le first-click crédite le canal de découverte, le last-click celui
+        qui précède immédiatement l'achat. Les deux totalisent 17 639 conversions
+        et 110 231 de valeur, conformes aux chiffres du fichier.
+
+        | Canal | First-click | Last-click | Écart |
+        |---|---|---|---|
+        | Facebook | 5 177 | 5 301 | +124 |
+        | Paid Search | 4 757 | 4 547 | -210 |
+        | Online Video | 3 216 | 3 408 | +192 |
+        | Instagram | 2 329 | 2 244 | -85 |
+        | Online Display | 2 160 | 2 139 | -21 |
+
+        **Lecture business** — le classement des canaux ne change pas d'un modèle à
+        l'autre, et les écarts restent sous 5 % du crédit de chaque canal. Paid Search
+        perd le plus en last-click, Online Video gagne le plus. L'explication tient
+         aux 42 % de parcours convertis qui ne comptent qu'un seul contact : premier
+        et dernier canal y sont le même, donc les deux modèles donnent le même
+        résultat sur cette part du total.
+        """
+    )
 
 
 @app.cell
@@ -116,7 +192,7 @@ def _(df, mo, pd):
         la devise, point à signaler au moment du calcul des ROAS.
         """
     )
-    return (parcours,)
+    return df_parcours, parcours
 
 
 @app.cell
