@@ -1,8 +1,8 @@
 """Tests for the attribution models."""
 
 
-import pytest
 import pandas as pd
+import pytest
 
 from src.attribution.first_click import compute_first_click
 from src.attribution.last_click import compute_last_click
