@@ -7,3 +7,6 @@ data/raw/*
 notebooks/__marimo__/
 data/processed/*
 !data/processed/.gitkeep
+.coverage
+htmlcov/
+.pytest_cache/
