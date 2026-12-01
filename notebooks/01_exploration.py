@@ -5,6 +5,78 @@ app = marimo.App(width="medium")
 
 
 @app.cell
+def _(comparaison, impressions, mo):
+    # Préparation des données pour l'optimiseur
+    canaux_time_decay = (
+        comparaison[comparaison["modele"] == "time_decay"][["channel", "value"]]
+        .merge(impressions[["channel", "budget"]], on="channel")
+    )
+    canaux_time_decay
+
+    # Allocation recommandée sous time-decay
+    from src.optimization.budget_optimizer import optimize_budget
+
+    allocation = optimize_budget(canaux_time_decay, total_budget=50000.0, alpha=0.8)
+    allocation.round(2)
+
+    # Gain de revenu attendu de la réallocation
+    from src.optimization.budget_optimizer import calibrate_response_curves
+
+    courbes = calibrate_response_curves(canaux_time_decay, alpha=0.8)
+    k = courbes["k"].to_numpy()
+
+    revenu_actuel = (k * allocation["current_budget"].to_numpy() ** 0.8).sum()
+    revenu_optimise = (k * allocation["recommended_budget"].to_numpy() ** 0.8).sum()
+
+    mo.md(f"""
+    - Revenu actuel modélisé : {revenu_actuel:,.0f}
+    - Revenu après réallocation : {revenu_optimise:,.0f}
+    - Gain : {revenu_optimise - revenu_actuel:,.0f} soit {(revenu_optimise / revenu_actuel - 1):.2%}
+    """)
+
+    # Synthèse de l'optimiseur de budget
+    mo.md(
+        """
+        ## Optimiseur de budget
+
+        L'optimiseur cherche la répartition des 50 000 euros qui maximise le revenu
+        total attribué. Sans hypothèse de saturation, le calcul serait trivial : le
+        canal au meilleur ROAS prendrait tout. Une courbe à rendements décroissants
+        corrige cela, de la forme `revenu = k × dépense^0,8`, avec un coefficient
+        calibré pour passer par le point observé de chaque canal.
+
+        Deux contraintes encadrent la recherche : la somme des dépenses reste à
+        50 000 euros, et chaque canal garde entre 50 % et 200 % de son budget actuel.
+        L'optimiseur a convergé sans atteindre ces bornes.
+
+        | Canal | Budget actuel | Recommandé | Écart | Variation |
+        |---|---|---|---|---|
+        | Facebook | 14 975 | 14 675 | -300 | -2,0 % |
+        | Paid Search | 12 906 | 13 591 | +686 | +5,3 % |
+        | Online Video | 9 655 | 9 594 | -62 | -0,6 % |
+        | Instagram | 6 410 | 6 446 | +36 | +0,6 % |
+        | Online Display | 6 055 | 5 694 | -360 | -6,0 % |
+
+        **Gain attendu : 11 euros, soit 0,01 % du revenu modélisé.** Ce chiffre est
+        le résultat, pas un échec du calcul. L'optimisation ne rapporte que si les
+        canaux diffèrent, or les cinq ROAS s'étalent de 2,19 à 2,23 sous time-decay,
+        soit 2 % d'écart.
+
+        Cette uniformité découle de l'hypothèse de répartition : en allouant le
+        budget au prorata des impressions, on suppose un coût par impression
+        identique partout. Comme les conversions suivent à peu près la diffusion,
+        les ROAS s'égalisent avant même le calcul. L'allocation de départ se trouve
+        donc déjà proche de l'optimum de ce modèle.
+
+        **Limites** → aucune dépense ne figure dans les données. Le budget, sa
+        répartition, l'exposant de saturation et les bornes relèvent tous d'une
+        hypothèse. Le résultat montre une méthode d'arbitrage, pas une vérité sur
+        ce marché.
+        """
+    )
+
+
+@app.cell
 def _(comparaison, df_parcours, mo):
     # Répartition du budget simulé au prorata des impressions
     BUDGET_TOTAL = 50000.0
@@ -80,6 +152,7 @@ def _(comparaison, df_parcours, mo):
         reste modeste sur ce jeu de données.
         """
     )
+    return (impressions,)
 
 
 @app.cell
