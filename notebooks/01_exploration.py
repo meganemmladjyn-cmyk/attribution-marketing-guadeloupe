@@ -5,6 +5,84 @@ app = marimo.App(width="medium")
 
 
 @app.cell
+def _(comparaison, df_parcours, mo):
+    # Répartition du budget simulé au prorata des impressions
+    BUDGET_TOTAL = 50000.0
+
+    impressions = (
+        df_parcours[df_parcours["interaction"] == "impression"]
+        .groupby("channel")
+        .size()
+        .rename("impressions")
+        .reset_index()
+    )
+    impressions["part_impressions"] = impressions["impressions"] / impressions["impressions"].sum()
+    impressions["budget"] = impressions["part_impressions"] * BUDGET_TOTAL
+
+    impressions
+
+    # ROAS par canal et par modèle
+    roas = (
+        comparaison.merge(impressions[["channel", "budget"]], on="channel")
+        .assign(roas=lambda d: d["value"] / d["budget"])
+    )
+
+    roas.pivot(index="channel", columns="modele", values="roas").round(2)
+
+    # Écart de ROAS entre le modèle le plus favorable et le moins favorable
+    table_roas = roas.pivot(index="channel", columns="modele", values="roas")
+    table_roas["amplitude"] = table_roas.max(axis=1) - table_roas.min(axis=1)
+    table_roas.round(3).sort_values("amplitude", ascending=False)
+
+    # Export des crédits et des ROAS
+    dossier_data = mo.notebook_dir() / ".." / "data" / "processed"
+
+    comparaison.to_csv(dossier_data / "channel_credit_by_model.csv", index=False)
+    roas.to_csv(dossier_data / "roas_by_channel_model.csv", index=False)
+    impressions.to_csv(dossier_data / "channel_budget.csv", index=False)
+
+    "Trois fichiers exportés"
+
+    # Synthèse du ROAS par canal et par modèle
+    mo.md(
+        """
+        ## ROAS par canal et par modèle
+
+        Le fichier ne contient aucune dépense. Le budget de 50 000 euros est donc un
+        scénario simulé, réparti au prorata des impressions de chaque canal :
+        Facebook 14 975 euros, Paid Search 12 906, Online Video 9 655, Instagram
+        6 410, Online Display 6 055. Les conversions sont exclues de ce décompte,
+        une conversion n'étant pas une diffusion payée.
+
+        Cette répartition suppose un coût par impression identique sur tous les
+        canaux, ce qui n'est pas le cas en pratique. Les ROAS mesurent donc si un
+        canal convertit mieux que son volume de diffusion ne le laisse attendre, pas
+        sa rentabilité réelle. La devise de la valeur de conversion n'est pas
+        précisée par la source, et nous la supposons en euros.
+
+        | Canal | First | Last | Linear | Time-decay | Amplitude |
+        |---|---|---|---|---|---|
+        | Online Video | 2,095 | 2,218 | 2,180 | 2,201 | 0,124 |
+        | Paid Search | 2,303 | 2,195 | 2,262 | 2,231 | 0,108 |
+        | Instagram | 2,275 | 2,190 | 2,211 | 2,206 | 0,084 |
+        | Facebook | 2,156 | 2,213 | 2,178 | 2,191 | 0,057 |
+        | Online Display | 2,216 | 2,196 | 2,181 | 2,188 | 0,035 |
+
+        **Lecture business** → les cinq canaux affichent des ROAS proches, entre 2,09
+        et 2,30. Le modèle retenu déplace le ROAS d'un canal de 5,6 % au plus, sur
+        Online Video. Paid Search et Instagram atteignent leur ROAS le plus bas sous
+        last-click, Online Video son plus haut : le last-click pénalise les canaux
+        d'ouverture de parcours et avantage ceux qui concluent.
+
+        **Conséquence sur un arbitrage** → une équipe qui écarterait les canaux sous
+        un seuil de 2,15 retiendrait Online Video sous last-click et l'écarterait
+        sous first-click. Le modèle change donc la décision, même si l'amplitude
+        reste modeste sur ce jeu de données.
+        """
+    )
+
+
+@app.cell
 def _(
     compute_first_click,
     compute_last_click,
@@ -120,6 +198,7 @@ def _(
         conservés dans l'analyse.
         """
     )
+    return (comparaison,)
 
 
 @app.cell
