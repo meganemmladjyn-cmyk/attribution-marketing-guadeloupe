@@ -8,6 +8,7 @@ from src.attribution.first_click import compute_first_click
 from src.attribution.last_click import compute_last_click
 from src.attribution.linear import compute_linear
 from src.attribution.time_decay import compute_time_decay
+from src.optimization.budget_optimizer import optimize_budget
 
 
 def make_journeys() -> pd.DataFrame:
@@ -90,3 +91,33 @@ def test_time_decay_favours_the_recent_touchpoint():
 def test_time_decay_credit_sums_to_one_per_journey():
     result = compute_time_decay(make_timed_interactions())
     assert result["conversions"].sum() == pytest.approx(1.0)
+
+
+def make_channels() -> pd.DataFrame:
+    """Build three channels with different ROAS."""
+    return pd.DataFrame(
+        {
+            "channel": ["A", "B", "C"],
+            "budget": [1000.0, 1000.0, 1000.0],
+            "value": [3000.0, 2000.0, 1000.0],
+        }
+    )
+
+
+def test_optimizer_keeps_the_total_budget():
+    result = optimize_budget(make_channels(), total_budget=3000.0)
+    assert result["recommended_budget"].sum() == pytest.approx(3000.0)
+
+
+def test_optimizer_respects_the_bounds():
+    result = optimize_budget(
+        make_channels(), total_budget=3000.0, min_share=0.5, max_share=2.0
+    )
+    assert (result["recommended_budget"] >= 500.0 - 1e-6).all()
+    assert (result["recommended_budget"] <= 2000.0 + 1e-6).all()
+
+
+def test_optimizer_shifts_budget_towards_the_best_channel():
+    result = optimize_budget(make_channels(), total_budget=3000.0).set_index("channel")
+    assert result.loc["A", "change_eur"] > 0
+    assert result.loc["C", "change_eur"] < 0

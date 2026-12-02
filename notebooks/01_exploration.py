@@ -5,6 +5,156 @@ app = marimo.App(width="medium")
 
 
 @app.cell
+def _(
+    BUDGET_TOTAL,
+    allocation,
+    calibrate_response_curves,
+    canaux_time_decay,
+    comparaison,
+    dossier_data,
+    impressions,
+    mo,
+    optimize_budget,
+    pd,
+):
+    # Sensibilité de la recommandation à l'exposant de saturation
+    sensibilite = pd.concat(
+        [
+            optimize_budget(canaux_time_decay, total_budget=50000.0, alpha=a)
+            .assign(alpha=a)
+            for a in [0.6, 0.8, 0.95]
+        ],
+        ignore_index=True,
+    )
+
+    sensibilite.pivot(index="channel", columns="alpha", values="change_pct").round(2)
+
+    # Gain de revenu selon l'exposant
+    def gain_pour_alpha(a: float) -> dict:
+        courbes_a = calibrate_response_curves(canaux_time_decay, alpha=a)
+        k_a = courbes_a["k"].to_numpy()
+        alloc_a = optimize_budget(canaux_time_decay, total_budget=50000.0, alpha=a)
+        actuel = (k_a * alloc_a["current_budget"].to_numpy() ** a).sum()
+        optimise = (k_a * alloc_a["recommended_budget"].to_numpy() ** a).sum()
+        return {"alpha": a, "gain_eur": optimise - actuel, "gain_pct": optimise / actuel - 1}
+
+    pd.DataFrame([gain_pour_alpha(a) for a in [0.6, 0.8, 0.95]]).round(4)
+
+    # Budget réparti selon des CPM différenciés, hypothèse de scénario
+    CPM = {
+        "Paid Search": 25.0,
+        "Online Video": 15.0,
+        "Instagram": 9.0,
+        "Facebook": 8.0,
+        "Online Display": 4.0,
+    }
+
+    budget_cpm = impressions[["channel", "impressions"]].copy()
+    budget_cpm["cpm"] = budget_cpm["channel"].map(CPM)
+    budget_cpm["cout_brut"] = budget_cpm["impressions"] / 1000 * budget_cpm["cpm"]
+    budget_cpm["budget"] = budget_cpm["cout_brut"] / budget_cpm["cout_brut"].sum() * BUDGET_TOTAL
+
+    budget_cpm[["channel", "impressions", "cpm", "budget"]].round(2)
+
+    # ROAS et allocation recommandée sous CPM différenciés
+    canaux_cpm = (
+        comparaison[comparaison["modele"] == "time_decay"][["channel", "value"]]
+        .merge(budget_cpm[["channel", "budget"]], on="channel")
+    )
+    canaux_cpm["roas"] = canaux_cpm["value"] / canaux_cpm["budget"]
+
+    allocation_cpm = optimize_budget(canaux_cpm, total_budget=50000.0, alpha=0.8)
+    canaux_cpm.round(2).merge(allocation_cpm.round(2), on="channel")
+
+    # Allocation sous CPM différenciés, avec des bornes élargies
+    allocation_cpm_large = optimize_budget(
+        canaux_cpm, total_budget=50000.0, alpha=0.8, min_share=0.25, max_share=4.0
+    )
+    allocation_cpm_large.round(2)
+
+    # Gain sous CPM différenciés, bornes d'origine
+    courbes_cpm = calibrate_response_curves(canaux_cpm, alpha=0.8)
+    k_cpm = courbes_cpm["k"].to_numpy()
+
+    actuel_cpm = (k_cpm * allocation_cpm["current_budget"].to_numpy() ** 0.8).sum()
+    optimise_cpm = (k_cpm * allocation_cpm["recommended_budget"].to_numpy() ** 0.8).sum()
+
+    mo.md(f"""
+    - Revenu actuel modélisé : {actuel_cpm:,.0f}
+    - Revenu après réallocation : {optimise_cpm:,.0f}
+    - Gain : {optimise_cpm - actuel_cpm:,.0f} soit {(optimise_cpm / actuel_cpm - 1):.2%}
+    """)
+
+    # Export des résultats de l'optimisation
+    allocation_time_decay = allocation.assign(scenario="CPM uniforme")
+    allocation_cpm_scenario = allocation_cpm.assign(scenario="CPM différenciés")
+
+    recommandations = pd.concat(
+        [allocation_time_decay, allocation_cpm_scenario], ignore_index=True
+    )
+    recommandations.to_csv(dossier_data / "budget_recommendation.csv", index=False)
+    sensibilite.to_csv(dossier_data / "sensitivity_alpha.csv", index=False)
+
+    "Deux fichiers exportés"
+
+    # Synthèse de l'analyse de sensibilité
+    mo.md(
+        """
+        ## Sensibilité et scénario de coûts
+
+        ### Sensibilité à l'exposant de saturation
+
+        L'exposant de 0,8 est une convention. Trois valeurs testées, en variation du
+        budget de chaque canal :
+
+        | Canal | α = 0,6 | α = 0,8 | α = 0,95 |
+        |---|---|---|---|
+        | Paid Search | +2,6 % | +5,3 % | +25,5 % |
+        | Instagram | +0,5 % | +0,6 % | -1,2 % |
+        | Online Video | -0,3 % | -0,6 % | -5,0 % |
+        | Facebook | -1,0 % | -2,0 % | -12,2 % |
+        | Online Display | -3,0 % | -6,0 % | -15,0 % |
+
+        Le sens des recommandations tient pour quatre canaux sur cinq, mais
+        l'ampleur varie d'un facteur dix. Instagram change même de signe. Sans
+        mesure réelle de la saturation, l'ampleur de la recommandation reste donc
+        indéterminée.
+
+        Le gain, lui, reste dérisoire quel que soit l'exposant : 4 euros à 0,6,
+        11 euros à 0,8, 60 euros à 0,95.
+
+        ### Scénario à coûts différenciés
+
+        Le scénario précédent suppose un coût par impression identique sur tous les
+        canaux, ce qui écrase les écarts de ROAS. Un second scénario applique des
+        CPM plausibles mais fictifs : Paid Search 25 euros, Online Video 15,
+        Instagram 9, Facebook 8, Online Display 4.
+
+        Les ROAS s'étalent alors de 1,19 à 7,32, contre 2,19 à 2,23 auparavant.
+        L'optimiseur réalloue massivement : Facebook et Online Display doublent,
+        Paid Search perd la moitié de son budget. **Le gain atteint 27 464 euros,
+        soit 24,9 % du revenu modélisé.**
+
+        Trois canaux butent sur les bornes de 50 % et 200 %. En les élargissant à
+        25 % et 400 %, Paid Search et Online Video tombent encore à -75 %, et Online
+        Display monte à +300 %. Les bornes, et non la courbe de saturation,
+        déterminent donc l'ampleur de la recommandation.
+
+        ### Ce que ces deux scénarios établissent
+
+        La valeur d'une optimisation budgétaire dépend de l'hétérogénéité des coûts
+        entre canaux. À coûts identiques, il n'y a rien à gagner. À coûts
+        différenciés, le gain atteint un quart du revenu.
+
+        Le chiffre de 27 464 euros illustre un mécanisme, il ne mesure rien. Son
+        obtention suppose des coûts par canal que les données ne contiennent pas.
+        Appliquer cette méthode demanderait deux mesures préalables : le coût réel
+        par canal, et la courbe de réponse de chacun.
+        """
+    )
+
+
+@app.cell
 def _(comparaison, impressions, mo):
     # Préparation des données pour l'optimiseur
     canaux_time_decay = (
@@ -73,6 +223,12 @@ def _(comparaison, impressions, mo):
         hypothèse. Le résultat montre une méthode d'arbitrage, pas une vérité sur
         ce marché.
         """
+    )
+    return (
+        allocation,
+        calibrate_response_curves,
+        canaux_time_decay,
+        optimize_budget,
     )
 
 
@@ -152,7 +308,7 @@ def _(comparaison, df_parcours, mo):
         reste modeste sur ce jeu de données.
         """
     )
-    return (impressions,)
+    return BUDGET_TOTAL, dossier_data, impressions
 
 
 @app.cell
