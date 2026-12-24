@@ -1,0 +1,54 @@
+"""Tests for the calculator's input validation."""
+
+import pandas as pd
+import pytest
+
+from src.calculator.inputs import build_channel_table
+
+BASKET = 68.0
+
+
+def make_rows() -> pd.DataFrame:
+    """Build a valid three-channel form entry."""
+    return pd.DataFrame(
+        {
+            "channel": ["Google Ads", "Facebook", "Email"],
+            "spend": [1200.0, 800.0, 200.0],
+            "sales": [45, 30, 12],
+        }
+    )
+
+
+def test_valid_entry_returns_the_optimizer_table():
+    result = build_channel_table(make_rows(), BASKET)
+    assert list(result.columns) == ["channel", "budget", "value"]
+    assert result["budget"].sum() == 2200.0
+    assert result["value"].sum() == pytest.approx(87 * BASKET)
+
+
+def test_zero_spend_is_rejected():
+    rows = make_rows().assign(spend=[0.0, 800.0, 200.0])
+    with pytest.raises(ValueError, match="supérieure à 0"):
+        build_channel_table(rows, BASKET)
+
+
+def test_single_channel_is_rejected():
+    with pytest.raises(ValueError, match="deux canaux"):
+        build_channel_table(make_rows().head(1), BASKET)
+
+
+def test_duplicate_channel_is_rejected():
+    rows = make_rows().assign(channel=["Facebook", "Facebook", "Email"])
+    with pytest.raises(ValueError, match="une seule fois"):
+        build_channel_table(rows, BASKET)
+
+
+def test_zero_sales_is_accepted():
+    rows = make_rows().assign(sales=[0, 30, 12])
+    result = build_channel_table(rows, BASKET)
+    assert result.loc[0, "value"] == 0.0
+
+
+def test_zero_basket_is_rejected():
+    with pytest.raises(ValueError, match="panier moyen"):
+        build_channel_table(make_rows(), 0)
