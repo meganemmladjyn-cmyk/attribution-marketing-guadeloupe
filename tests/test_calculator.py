@@ -4,6 +4,7 @@ import pandas as pd
 import pytest
 
 from src.calculator.inputs import build_channel_table
+from src.calculator.stability import check_stability, overall_verdict
 
 BASKET = 68.0
 
@@ -52,3 +53,42 @@ def test_zero_sales_is_accepted():
 def test_zero_basket_is_rejected():
     with pytest.raises(ValueError, match="panier moyen"):
         build_channel_table(make_rows(), 0)
+
+def make_channels() -> pd.DataFrame:
+    """Two channels with clearly different returns."""
+    return pd.DataFrame(
+        {
+            "channel": ["Rentable", "Faible"],
+            "budget": [1000.0, 1000.0],
+            "value": [4000.0, 1000.0],
+        }
+    )
+
+
+def test_clear_gap_gives_a_stable_direction():
+    result = check_stability(make_channels(), total_budget=2000.0).set_index("channel")
+    assert result.loc["Rentable", "direction"] == "hausse"
+    assert result.loc["Faible", "direction"] == "baisse"
+    assert result["stable"].all()
+
+
+def test_verdict_is_stable_when_every_channel_agrees():
+    stability = pd.DataFrame(
+        {
+            "channel": ["A", "B"],
+            "direction": ["hausse", "baisse"],
+            "stable": [True, True],
+        }
+    )
+    assert overall_verdict(stability) == "stable"
+
+
+def test_verdict_is_uncertain_when_one_channel_switches():
+    stability = pd.DataFrame(
+        {
+            "channel": ["A", "B"],
+            "direction": ["hausse", "incertain"],
+            "stable": [True, False],
+        }
+    )
+    assert overall_verdict(stability) == "incertain"
