@@ -3,7 +3,6 @@
 import pandas as pd
 import streamlit as st
 
-
 from src.calculator.inputs import build_channel_table
 from src.optimization.budget_optimizer import optimize_budget
 
