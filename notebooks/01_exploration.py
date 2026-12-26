@@ -584,6 +584,7 @@ def _(df, mo, pd):
 
     ## Six dernières lignes du parcours converti de 24 contacts
     long = df_parcours[df_parcours["parcours_id"] == exemples["parcours_id"].iloc[3]]
+    long[["time", "interaction", "channel", "conversion"]].tail(6)
     #print(long[["time", "interaction", "channel", "conversion"]].tail(6).to_string())
 
     ## Part des parcours convertis réduits à un seul contact

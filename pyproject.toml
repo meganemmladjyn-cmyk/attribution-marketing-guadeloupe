@@ -4,3 +4,7 @@ testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 100
+
+[tool.ruff.lint.per-file-ignores]
+# Marimo affiche la dernière expression d'une cellule : B018 n'y a pas de sens
+"notebooks/*" = ["B018"]
