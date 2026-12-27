@@ -4,6 +4,7 @@ import pandas as pd
 import streamlit as st
 
 from src.calculator.inputs import build_channel_table
+from src.calculator.stability import check_stability, overall_verdict
 from src.optimization.budget_optimizer import optimize_budget
 
 # Configuration de l'onglet du navigateur
@@ -11,6 +12,7 @@ st.set_page_config(page_title="Calculateur de budget publicitaire")
 
 st.title("Où placer mon budget publicitaire ?")
 st.write("Entrez vos dépenses et vos ventes par canal sur les 30 derniers jours.")
+st.caption("Aucune donnée n'est enregistrée. Tout disparaît quand vous fermez la page.")
 
 # Tableau d'exemple : la page n'est jamais vide au premier chargement
 EXAMPLE = pd.DataFrame(
@@ -20,16 +22,26 @@ EXAMPLE = pd.DataFrame(
         "sales": [45, 22, 12],
     }
 )
+
 # Étiquettes françaises à l'écran, noms anglais dans les données
 COLUMNS = {
-    "channel": st.column_config.TextColumn("Canal"),
-    "spend": st.column_config.NumberColumn("Dépense (€)", min_value=0.0, format="%.0f"),
-    "sales": st.column_config.NumberColumn("Ventes", min_value=0, format="%d"),
+    "channel": st.column_config.TextColumn(
+        "Canal",
+        help="Le nom du levier : Google Ads, Facebook, Email, TikTok, affiliation.",
+    ),
+    "spend": st.column_config.NumberColumn(
+        "Dépense (€)",
+        min_value=0.0,
+        format="%.0f",
+        help="Ce que vous avez payé à la régie sur la période.",
+    ),
+    "sales": st.column_config.NumberColumn(
+        "Ventes",
+        min_value=0,
+        format="%d",
+        help="Les commandes que ce canal s'attribue dans son tableau de bord.",
+    ),
 }
-
-# L'optimiseur reste corseté : aucun canal ne bouge de plus de 30 %
-MIN_SHARE = 0.7
-MAX_SHARE = 1.3
 
 def euros(montant: float) -> str:
     """Format an amount with a French thousand separator."""
@@ -44,6 +56,7 @@ average_basket = st.number_input(
     min_value=0.0,
     value=68.0,
     step=1.0,
+    help="Le montant moyen d'une commande : chiffre d'affaires divisé par commandes.",
 )
 
 # Validation : on tente, et on affiche un message propre si ça coince
@@ -65,7 +78,11 @@ st.subheader("Votre situation actuelle")
 col1, col2, col3 = st.columns(3)
 col1.metric("Dépense totale", euros(total_budget))
 col2.metric("Chiffre d'affaires", euros(total_value))
-col3.metric("ROAS global", f"{total_value / total_budget:.2f}")
+col3.metric(
+    "ROAS global",
+    f"{total_value / total_budget:.2f}",
+    help="Return On Ad Spend : euros encaissés pour 1 € dépensé.",
+)
 
 st.dataframe(
     channels,
@@ -78,24 +95,38 @@ st.dataframe(
     },
 )
 
+st.subheader("Répartition suggérée")
+
+# Curseur de prudence : quelle latitude laisser au calcul
+amplitude = st.slider(
+    "Mouvement maximal autorisé par canal (%)",
+    min_value=10,
+    max_value=90,
+    value=30,
+    step=5,
+    help=(
+        "De combien un budget peut bouger. À 30 %, 1 000 € peut descendre "
+        "à 700 € ou monter à 1 300 €."
+    ),
+)
+
+min_share = 1 - amplitude / 100
+max_share = 1 + amplitude / 100
 
 try:
-    reco = optimize_budget(channels, total_budget, min_share=MIN_SHARE, max_share=MAX_SHARE)
+    reco = optimize_budget(channels, total_budget, min_share=min_share, max_share=max_share)
 except RuntimeError:
     st.error("Le calcul n'a pas abouti avec ces chiffres.")
     st.stop()
 
-st.subheader("Répartition suggérée")
-
 st.dataframe(
-    reco,
+    reco[["channel", "current_budget", "recommended_budget", "change_eur"]],
     hide_index=True,
     column_config={
         "channel": st.column_config.TextColumn("Canal"),
         "current_budget": st.column_config.NumberColumn("Actuel (€)", format="%.0f"),
         "recommended_budget": st.column_config.NumberColumn("Suggéré (€)", format="%.0f"),
         "change_eur": st.column_config.NumberColumn("Écart (€)", format="%+.0f"),
-        "change_pct": st.column_config.NumberColumn("Écart (%)", format="%+.1f"),
     },
 )
 
@@ -104,21 +135,49 @@ mouvements = []
 
 for ligne in reco.sort_values("change_eur").itertuples():
     if ligne.change_eur < -1:
-        mouvements.append(f"{euros(abs(ligne.change_eur))} de moins sur {ligne.channel}")
+        mouvements.append(
+            f"{euros(abs(ligne.change_eur))} de moins sur {ligne.channel} "
+            f"({ligne.change_pct:+.0f} %)"
+        )
     elif ligne.change_eur > 1:
-        mouvements.append(f"{euros(ligne.change_eur)} de plus sur {ligne.channel}")
+        mouvements.append(
+            f"{euros(ligne.change_eur)} de plus sur {ligne.channel} "
+            f"({ligne.change_pct:+.0f} %)"
+        )
 
 if mouvements:
     st.write(" · ".join(mouvements))
 else:
     st.write("Votre répartition est déjà proche de l'optimum calculé.")
 
+# Stabilité : le sens du mouvement tient-il sous d'autres hypothèses de saturation
+try:
+    stabilite = check_stability(channels, total_budget, min_share=min_share, max_share=max_share)
+except RuntimeError:
+    stabilite = None
+
+if stabilite is None:
+    pass
+elif overall_verdict(stabilite) == "incertain":
+    incertains = stabilite.loc[~stabilite["stable"], "channel"]
+    st.warning(
+        f"Résultat incertain pour {', '.join(incertains)} : selon la vitesse "
+        "à laquelle ce canal s'essouffle, le calcul conseille tantôt de monter, "
+        "tantôt de descendre."
+    )
+else:
+    st.caption(
+        "Calcul refait en supposant que les canaux s'essoufflent plus ou moins vite. "
+        "La direction conseillée reste la même."
+    )
+    
+
 # Canaux arrêtés par la limite, et non par le calcul
-aux_bornes = reco.loc[reco["change_pct"].abs() >= 29.9, "channel"]
+aux_bornes = reco.loc[reco["change_pct"].abs() >= amplitude - 0.1, "channel"]
 
 if len(aux_bornes):
     st.info(
-        f"Arrivés à la limite de ±30 % : {', '.join(aux_bornes)}. "
+        f"Arrivés à la limite de ±{amplitude} % : {', '.join(aux_bornes)}. "
         "Le calcul irait plus loin sans elle."
     )
 
@@ -130,7 +189,8 @@ st.markdown(
     "Sur un jeu de 240 000 parcours, changer de modèle déplaçait au plus 1,2 point de crédit, "
     "sans jamais modifier le classement des canaux.\n"
     "- Si deux régies revendiquent la même vente, votre chiffre d'affaires est surestimé.\n"
-    "- Le modèle suppose un rendement décroissant identique sur tous les canaux. "
+    "- Le modèle suppose que chaque euro supplémentaire rapporte un peu moins "
+    "que le précédent, au même rythme sur tous les canaux. "
     "Cette hypothèse n'est pas vérifiée sur vos données.\n"
-    "- La limite de ±30 % est choisie par prudence, elle ne sort pas du calcul.\n"
+    "- La limite que vous fixez avec le curseur est un garde-fou, elle ne sort pas du calcul.\n"
 )
