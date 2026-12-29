@@ -107,3 +107,20 @@ def test_empty_sales_are_refused():
     rows["sales"] = [45, None, 12]
     with pytest.raises(ValueError, match="Il manque les ventes de Facebook"):
         build_channel_table(rows, BASKET)
+
+def test_real_switch_is_reported_as_uncertain():
+    """A channel that rises or falls depending on alpha is flagged."""
+    channels = pd.DataFrame(
+        {
+            "channel": ["Google Ads", "Facebook", "Email"],
+            "budget": [1000.0, 800.0, 500.0],
+            "value": [30 * 68.0, 25 * 68.0, 10 * 68.0],
+        }
+    )
+    stability = check_stability(channels, total_budget=2300.0)
+    directions = stability.set_index("channel")["direction"]
+
+    assert directions["Google Ads"] == "incertain"
+    assert directions["Facebook"] == "hausse"
+    assert directions["Email"] == "baisse"
+    assert overall_verdict(stability) == "incertain"
