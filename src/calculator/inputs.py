@@ -11,21 +11,21 @@ def build_channel_table(rows: pd.DataFrame, average_basket: float) -> pd.DataFra
 
     Args:
         rows: One row per channel, with columns `channel`, `spend` and `sales`.
-        average_basket: Average order value in euros, shared by all channels.
+        average_basket: Average order value in euros.
 
     Returns:
-        One row per channel, with columns `channel`, `budget` and `value`.
+        A table with columns `channel`, `budget` and `value`.
 
     Raises:
-        ValueError: If the input breaks one of the calculator's rules.
+        ValueError: If the input is missing, out of range or duplicated.
     """
     # Contrôle du panier moyen
-    if average_basket <= 0:
+    if average_basket is None or average_basket <= 0:
         raise ValueError("Le panier moyen doit être supérieur à 0 €.")
 
-    # Nettoyage des noms de canaux et retrait des lignes vides
+    # Nettoyage des noms de canaux et retrait des lignes sans nom
     cleaned = rows.copy()
-    cleaned["channel"] = cleaned["channel"].astype(str).str.strip()
+    cleaned["channel"] = cleaned["channel"].fillna("").astype(str).str.strip()
     cleaned = cleaned[cleaned["channel"] != ""]
 
     # Contrôle du nombre de canaux et des doublons
@@ -35,6 +35,15 @@ def build_channel_table(rows: pd.DataFrame, average_basket: float) -> pd.DataFra
         raise ValueError("Six canaux au maximum.")
     if cleaned["channel"].duplicated().any():
         raise ValueError("Chaque canal doit apparaître une seule fois.")
+
+    # Contrôle des cases vides
+    missing_spend = cleaned.loc[cleaned["spend"].isna(), "channel"]
+    if len(missing_spend):
+        raise ValueError(f"Il manque la dépense de {missing_spend.iloc[0]}.")
+
+    missing_sales = cleaned.loc[cleaned["sales"].isna(), "channel"]
+    if len(missing_sales):
+        raise ValueError(f"Il manque les ventes de {missing_sales.iloc[0]}.")
 
     # Contrôle des dépenses et des ventes
     bad_spend = cleaned.loc[cleaned["spend"] <= 0, "channel"]

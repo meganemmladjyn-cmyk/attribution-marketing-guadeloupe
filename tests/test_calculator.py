@@ -92,3 +92,18 @@ def test_verdict_is_uncertain_when_one_channel_switches():
         }
     )
     assert overall_verdict(stability) == "incertain"
+
+def test_empty_spend_is_refused():
+    """An empty spend cell names the channel to fix."""
+    rows = make_rows()
+    rows["spend"] = [1200.0, None, 200.0]
+    with pytest.raises(ValueError, match="Il manque la dépense de Facebook"):
+        build_channel_table(rows, BASKET)
+
+
+def test_empty_sales_are_refused():
+    """An empty sales cell names the channel to fix."""
+    rows = make_rows()
+    rows["sales"] = [45, None, 12]
+    with pytest.raises(ValueError, match="Il manque les ventes de Facebook"):
+        build_channel_table(rows, BASKET)
