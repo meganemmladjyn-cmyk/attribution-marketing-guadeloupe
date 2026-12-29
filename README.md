@@ -69,7 +69,7 @@ Two scenarios ran through the optimizer.
 
 | Scenario | ROAS range | Reallocation gain |
 |---|---|---|
-| Equal cost per impression | 2.19 to 2.23 | 11 EUR (0.01%) |
+| Equal cost per impression | 2.19 to 2.23 | 12 EUR (0.01%) |
 | Differentiated CPMs | 1.19 to 7.32 | 27,464 EUR (24.9%) |
 
 The first scenario splits the budget by impression volume, which assumes an
@@ -77,8 +77,8 @@ identical cost per impression everywhere. ROAS flattens, and nothing is left to
 gain. The starting allocation already sits near the optimum of that model.
 
 The second applies plausible but fictional CPMs: 25 EUR for Paid Search down to
-4 EUR for Online Display. ROAS then spreads sixfold, and the optimizer moves a
-quarter of the modeled revenue.
+4 EUR for Online Display. ROAS then spreads sixfold. The optimizer moves
+15,071 EUR of budget, and modeled revenue grows by a quarter.
 
 **The 27,464 EUR figure illustrates a mechanism. It measures nothing.** The
 dataset holds no cost per channel. Applying this method would require two
@@ -86,13 +86,13 @@ measurements first: real cost per channel, and each channel's response curve.
 
 ### The recommendation is bounded, not computed
 
-Under differentiated CPMs, three channels hit the 50% to 200% guardrails.
+Under differentiated CPMs, four channels hit the 50% to 200% guardrails.
 Widening them to 25% and 400% pushes two channels to -75% and one to +300%. The
 bounds, not the saturation curve, set the size of the move. Choosing them is a
 business judgment, not a calculation.
 
 A sensitivity run confirms the fragility. The saturation exponent shifts the
-recommended move on Paid Search from +2.6% to +25.5%, while the gain stays
+recommended move on Paid Search from +3.0% to +25.3%, while the gain stays
 negligible in every case.
 
 ## Dashboard

@@ -97,61 +97,30 @@ def _(
 
     "Deux fichiers exportés"
 
-    # Synthèse de l'analyse de sensibilité
-    mo.md(
-        """
-        ## Sensibilité et scénario de coûts
+    ## Synthèse de l'analyse de sensibilité
+    mo.md("""
+     ##Synthèse : ce que vaut l'optimisation du budget
 
-        ### Sensibilité à l'exposant de saturation
+    **À CPM uniforme, optimiser ne rapporte presque rien.** Le gain est de 12 €
+    sur 110 231 € de revenu modélisé, soit 0,01 %. Les ROAS des canaux sont trop
+    proches pour qu'un déplacement de budget change le résultat.
 
-        L'exposant de 0,8 est une convention. Trois valeurs testées, en variation du
-        budget de chaque canal :
+    **Cette conclusion résiste à l'hypothèse de saturation.** Le gain est de 5 €
+    à alpha 0,6, de 12 € à alpha 0,8 et de 60 € à alpha 0,95. Paid Search monte
+    dans les trois cas : +3,0 %, +6,0 % et +25,3 %. Facebook, Online Video et
+    Online Display baissent dans les trois cas.
 
-        | Canal | α = 0,6 | α = 0,8 | α = 0,95 |
-        |---|---|---|---|
-        | Paid Search | +2,6 % | +5,3 % | +25,5 % |
-        | Instagram | +0,5 % | +0,6 % | -1,2 % |
-        | Online Video | -0,3 % | -0,6 % | -5,0 % |
-        | Facebook | -1,0 % | -2,0 % | -12,2 % |
-        | Online Display | -3,0 % | -6,0 % | -15,0 % |
+    **À CPM différenciés, le gain atteint 27 464 €, soit 24,9 %.** Il vient d'un
+    déplacement de 15 071 € de budget. Ces CPM sont fictifs : le chiffre illustre
+    un mécanisme, il ne mesure pas une performance.
 
-        Le sens des recommandations tient pour quatre canaux sur cinq, mais
-        l'ampleur varie d'un facteur dix. Instagram change même de signe. Sans
-        mesure réelle de la saturation, l'ampleur de la recommandation reste donc
-        indéterminée.
+    **Les bornes fixent l'ampleur du mouvement.** Quatre canaux sur cinq touchent
+    la limite de -50 % ou +100 %. Avec des bornes de 25 % à 400 %, Paid Search et
+    Online Video tombent à -75 %, et Online Display monte à +300 %.
 
-        Le gain, lui, reste dérisoire quel que soit l'exposant : 4 euros à 0,6,
-        11 euros à 0,8, 60 euros à 0,95.
-
-        ### Scénario à coûts différenciés
-
-        Le scénario précédent suppose un coût par impression identique sur tous les
-        canaux, ce qui écrase les écarts de ROAS. Un second scénario applique des
-        CPM plausibles mais fictifs : Paid Search 25 euros, Online Video 15,
-        Instagram 9, Facebook 8, Online Display 4.
-
-        Les ROAS s'étalent alors de 1,19 à 7,32, contre 2,19 à 2,23 auparavant.
-        L'optimiseur réalloue massivement : Facebook et Online Display doublent,
-        Paid Search perd la moitié de son budget. **Le gain atteint 27 464 euros,
-        soit 24,9 % du revenu modélisé.**
-
-        Trois canaux butent sur les bornes de 50 % et 200 %. En les élargissant à
-        25 % et 400 %, Paid Search et Online Video tombent encore à -75 %, et Online
-        Display monte à +300 %. Les bornes, et non la courbe de saturation,
-        déterminent donc l'ampleur de la recommandation.
-
-        ### Ce que ces deux scénarios établissent
-
-        La valeur d'une optimisation budgétaire dépend de l'hétérogénéité des coûts
-        entre canaux. À coûts identiques, il n'y a rien à gagner. À coûts
-        différenciés, le gain atteint un quart du revenu.
-
-        Le chiffre de 27 464 euros illustre un mécanisme, il ne mesure rien. Son
-        obtention suppose des coûts par canal que les données ne contiennent pas.
-        Appliquer cette méthode demanderait deux mesures préalables : le coût réel
-        par canal, et la courbe de réponse de chacun.
-        """
-    )
+    **À retenir :** la valeur d'une optimisation dépend de l'écart de coût entre
+    les canaux, bien plus que du modèle d'attribution choisi.
+    """)
 
 
 @app.cell

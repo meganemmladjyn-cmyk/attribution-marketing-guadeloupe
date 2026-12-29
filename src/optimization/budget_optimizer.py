@@ -35,6 +35,9 @@ def optimize_budget(
 ) -> pd.DataFrame:
     """Find the spend split that maximises total attributed revenue.
 
+    The solver works on multiples of the current budget (1.0 means unchanged)
+    rather than on euros. Values close to 1 let it reach the true optimum.
+
     Args:
         channels: One row per channel, with columns `channel`, `budget` and
             `value`.
@@ -47,29 +50,45 @@ def optimize_budget(
     Returns:
         One row per channel, with columns `channel`, `current_budget`,
         `recommended_budget`, `change_eur` and `change_pct`.
+
+    Raises:
+        RuntimeError: If the solver does not converge.
     """
     calibrated = calibrate_response_curves(channels, alpha)
     k = calibrated["k"].to_numpy()
     current = calibrated["budget"].to_numpy()
 
-    def negative_revenue(spend: np.ndarray) -> float:
-        return -float(np.sum(k * spend**alpha))
+    # Mise à l'échelle : tout est exprimé en part du total actuel
+    current_revenue = k * current**alpha
+    revenue_share = current_revenue / max(current_revenue.sum(), 1.0)
+    budget_share = current / total_budget
 
-    constraints = {"type": "eq", "fun": lambda spend: np.sum(spend) - total_budget}
-    bounds = [(c * min_share, c * max_share) for c in current]
+    def negative_revenue(multiple: np.ndarray) -> float:
+        return -float(np.sum(revenue_share * multiple**alpha))
+
+    def gradient(multiple: np.ndarray) -> np.ndarray:
+        return -revenue_share * alpha * multiple ** (alpha - 1)
+
+    constraints = {
+        "type": "eq",
+        "fun": lambda multiple: np.sum(budget_share * multiple) - 1,
+        "jac": lambda multiple: budget_share,
+    }
 
     result = minimize(
         negative_revenue,
-        x0=current,
+        x0=np.ones(len(current)),
+        jac=gradient,
         method="SLSQP",
-        bounds=bounds,
+        bounds=[(min_share, max_share)] * len(current),
         constraints=constraints,
+        options={"ftol": 1e-12, "maxiter": 500},
     )
 
     if not result.success:
         raise RuntimeError(f"Optimisation failed: {result.message}")
 
-    recommended = result.x
+    recommended = result.x * current
     return pd.DataFrame(
         {
             "channel": calibrated["channel"],
