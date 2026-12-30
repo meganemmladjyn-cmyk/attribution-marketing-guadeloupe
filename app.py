@@ -194,3 +194,13 @@ st.markdown(
     "Cette hypothèse n'est pas vérifiée sur vos données.\n"
     "- La limite que vous fixez avec le curseur est un garde-fou, elle ne sort pas du calcul.\n"
 )
+
+# Retours des testeurs : trois questions, sans compte Google
+FORM_URL = (
+    "https://docs.google.com/forms/d/e/"
+    "1FAIpQLSeldUlfKJklxpCXen4N5rtnmRp7-qt_lssTJWm1sPFYj88toA/viewform"
+)
+
+st.divider()
+st.write("Cet outil vous a servi, ou il vous manque quelque chose ?")
+st.link_button("Donner mon avis en une minute", FORM_URL)
