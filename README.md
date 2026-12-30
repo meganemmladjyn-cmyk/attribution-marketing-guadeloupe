@@ -1,10 +1,15 @@
 # Multi-Touch Attribution and Budget Optimization
 
+**[Try the budget calculator](https://calculateur-budget-pub.streamlit.app/)**: enter your
+spend and sales per channel, get a suggested split. No account, no data stored.
+The interface is in French.
+
 ![Python](https://img.shields.io/badge/-Python-3776AB?style=flat&logo=Python&logoColor=white)
 ![Pandas](https://img.shields.io/badge/-Pandas-150458?style=flat&logo=pandas&logoColor=white)
 ![SciPy](https://img.shields.io/badge/-SciPy-8CAAE6?style=flat&logo=scipy&logoColor=white)
 ![Power BI](https://img.shields.io/badge/-Power%20BI-F2C811?style=flat&logo=powerbi&logoColor=black)
-![Tests](https://img.shields.io/badge/coverage-98%25-success.svg)
+![Streamlit](https://img.shields.io/badge/-Streamlit-FF4B4B?style=flat&logo=Streamlit&logoColor=white)
+![Tests](https://img.shields.io/badge/coverage-97%25-success.svg)
 ![Licence](https://img.shields.io/badge/licence-MIT-blue.svg)
 
 ## Problem
@@ -22,6 +27,26 @@ Four attribution models run on 586,737 ad interactions: first-click, last-click,
 linear and time-decay. A SciPy optimizer then searches for the budget split that
 maximizes attributed revenue under diminishing returns. A Power BI dashboard
 presents both layers.
+
+An online calculator puts the same optimizer in the hands of any advertiser. It
+asks for two figures per channel, spend and sales, plus an average basket.
+
+## Try the calculator
+
+**[calculateur-budget-pub.streamlit.app](https://calculateur-budget-pub.streamlit.app/)**
+
+![Budget calculator](visualizations/app_calculator.png)
+
+1. Enter the spend and sales of two to six channels, plus your average basket.
+2. Set how far each budget may move, from 10% to 90%.
+3. Read the suggested split, in euros and in percent.
+
+Three safeguards keep the answer honest:
+
+- **Stability check.** The optimizer reruns under three saturation assumptions.
+  If a channel rises in one and falls in another, the app flags it as uncertain.
+- **Limits in plain sight.** Channels stopped by the user's own limit are named.
+- **Assumptions on the page.** The limitations are visible without a click.
 
 ## Data
 
@@ -117,7 +142,14 @@ python3 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Download the dataset into `data/raw/`, then open the notebook:
+Run the calculator, which needs no dataset:
+
+```bash
+streamlit run app.py
+```
+
+To rerun the analysis, download the dataset into `data/raw/`, then open the
+notebook:
 
 ```bash
 marimo edit notebooks/01_exploration.py
@@ -140,6 +172,7 @@ allocation = optimize_budget(channels, total_budget=50000.0, alpha=0.8)
 | Data processing | Python 3.13, pandas |
 | Attribution models | Custom modules, `src/attribution/` |
 | Budget optimization | SciPy SLSQP, `src/optimization/` |
+| Online calculator | Streamlit, `app.py` and `src/calculator/` |
 | Notebook | marimo |
 | Dashboard | Power BI, DAX |
 | Quality | pytest, pytest-cov, ruff |
@@ -147,12 +180,14 @@ allocation = optimize_budget(channels, total_budget=50000.0, alpha=0.8)
 ## Project structure
 
 ```
+app.py                online budget calculator
 src/attribution/      four attribution models
+src/calculator/       input validation and stability check
 src/optimization/     budget optimizer
 notebooks/            marimo exploration notebook
 tests/                pytest suite
-visualizations/       dashboard screenshots and Power BI theme
-reports/              exported PDF report
+visualizations/       screenshots, charts and Power BI theme
+reports/              exported PDF report and user feedback log
 data/sources.md       dataset provenance and licence
 ```
 
@@ -160,11 +195,13 @@ data/sources.md       dataset provenance and licence
 
 ```bash
 pytest tests/ --cov=src --cov-report=term-missing
-ruff check src/ tests/
+ruff check .
 ```
 
-10 tests, 98% coverage. The suite builds small journeys by hand rather than
-reading the dataset, so it runs anywhere in under two seconds.
+23 tests, 97% coverage of `src/`. The suite builds small cases by hand rather than
+reading the dataset, so it runs anywhere in a few seconds. One test checks that
+the optimizer reaches the true optimum, where one more euro earns the same on
+every channel.
 
 ## Limitations
 
@@ -174,8 +211,10 @@ reading the dataset, so it runs anywhere in under two seconds.
   models.
 - The currency of the conversion value is not documented upstream. Euros are
   assumed throughout.
-- The dashboard is not published online. Screenshots and the PDF export stand in
-  for a live demo.
+- The calculator inherits each ad platform's own attribution, usually last-click.
+  If two platforms claim the same sale, revenue is overstated.
+- The calculator is online, the Power BI dashboard is not. Screenshots and the PDF
+  export stand in for it.
 
 ## Contact
 
