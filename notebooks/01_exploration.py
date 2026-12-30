@@ -99,7 +99,7 @@ def _(
 
     ## Synthèse de l'analyse de sensibilité
     mo.md("""
-     ##Synthèse : ce que vaut l'optimisation du budget
+    ## Synthèse : ce que vaut l'optimisation du budget
 
     **À CPM uniforme, optimiser ne rapporte presque rien.** Le gain est de 12 €
     sur 110 231 € de revenu modélisé, soit 0,01 %. Les ROAS des canaux sont trop
@@ -170,13 +170,13 @@ def _(comparaison, impressions, mo):
 
         | Canal | Budget actuel | Recommandé | Écart | Variation |
         |---|---|---|---|---|
-        | Facebook | 14 975 | 14 675 | -300 | -2,0 % |
-        | Paid Search | 12 906 | 13 591 | +686 | +5,3 % |
-        | Online Video | 9 655 | 9 594 | -62 | -0,6 % |
-        | Instagram | 6 410 | 6 446 | +36 | +0,6 % |
-        | Online Display | 6 055 | 5 694 | -360 | -6,0 % |
+        | Facebook | 14 975 | 14 499 | -476 | -3,2 % |
+        | Paid Search | 12 906 | 13 684 | +778 | +6,0 % |
+        | Online Video | 9 655 | 9 565 | -91 | -0,9 % |
+        | Instagram | 6 410 | 6 422 | +12 | +0,2 % |
+        | Online Display | 6 055 | 5 831 | -224 | -3,7 % |
 
-        **Gain attendu : 11 euros, soit 0,01 % du revenu modélisé.** Ce chiffre est
+        **Gain attendu : 12 euros, soit 0,01 % du revenu modélisé.** Ce chiffre est
         le résultat, pas un échec du calcul. L'optimisation ne rapporte que si les
         canaux diffèrent, or les cinq ROAS s'étalent de 2,19 à 2,23 sous time-decay,
         soit 2 % d'écart.
@@ -437,8 +437,8 @@ def _(df_parcours, mo):
         | Online Display | 2 160 | 2 139 | 2 124 | 2 130 | 36 |
 
         **Lecture business** — l'écart maximal entre modèles atteint 210 conversions
-        sur Paid Search, soit 4,4 % de son crédit. Les autres canaux restent sous 4 %,
-        et le classement ne bouge jamais. Sur ce jeu de données, le modèle retenu ne
+        sur Paid Search, soit 4,4 % de son crédit first-click. Rapporté à son crédit, Online Video varie
+        le plus : 6,0 %. Le classement ne bouge jamais. Sur ce jeu de données, le modèle retenu ne
         change donc pas l'arbitrage budgétaire.
 
         Deux caractéristiques du fichier expliquent ce résultat : 42 % des parcours
@@ -482,7 +482,7 @@ def _(mo, parcours):
         | Online Display | 2 160 | 2 139 | -21 |
 
         **Lecture business** — le classement des canaux ne change pas d'un modèle à
-        l'autre, et les écarts restent sous 5 % du crédit de chaque canal. Paid Search
+        l'autre, et les écarts restent sous 6 % du crédit de chaque canal. Paid Search
         perd le plus en last-click, Online Video gagne le plus. L'explication tient
          aux 42 % de parcours convertis qui ne comptent qu'un seul contact : premier
         et dernier canal y sont le même, donc les deux modèles donnent le même
